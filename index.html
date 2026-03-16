@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>5014 WEPAPP</title>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-database-compat.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <style>
+        :root { --bg-dark: #2c2f33; --app-bg: #f8f9fa; --card-bg: #ffffff; --primary: #2196F3; --danger: #f44336; }
+        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background-color: var(--bg-dark); }
+        body { display: flex; justify-content: center; font-family: 'Pretendard', sans-serif; }
+        #app-wrapper { width: 100%; max-width: 480px; background-color: var(--app-bg); height: 100%; display: flex; flex-direction: column; position: relative; box-shadow: 0 0 40px rgba(0,0,0,0.5); }
+
+        /* [1] 메인 페이지 */
+        #main-page { position: absolute; top:0; left:0; width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:40px; text-align:center; background:white; z-index: 100; box-sizing: border-box; }
+        .main-img-container { position: relative; width: 250px; height: 250px; margin-bottom: 20px; }
+        .main-img { width: 100%; height: 100%; border-radius: 20px; background: #eee url('https://images.unsplash.com/photo-1519074069444-1ba4fff66d16?auto=format&fit=crop&w=800') no-repeat center/cover; }
+        .main-settings-btn { position: absolute; top: 10px; right: 10px; color: white; background: rgba(0,0,0,0.3); border-radius: 50%; padding: 5px; cursor: pointer; transition: 0.2s; }
+        .main-settings-btn:hover { background: rgba(0,0,0,0.5); }
+        
+        #main-app-name { border: none; font-size: 26px; font-weight: 900; text-align: center; width: 100%; outline: none; margin-bottom: 20px; }
+        .last-msg-info { font-size: 11px; color: #888; margin-bottom: 10px; }
+
+        /* [2] 채팅 페이지 */
+        #chat-page { display: none; flex-direction: column; height: 100%; width: 100%; overflow: hidden; }
+        .header { background: white; padding: 15px; border-bottom: 1px solid #eee; flex-shrink: 0; position: relative; text-align: center; }
+        #room-title { border: none; font-size: 22px; font-weight: 900; width: 80%; text-align: center; outline: none; margin: 0 auto 2px; display: block; }
+        #room-subtitle { border: none; font-size: 11px; color: #888; width: 80%; text-align: center; outline: none; display: block; margin: 0 auto; }
+        .header-btns { position: absolute; right: 10px; top: 15px; display: flex; gap: 5px; }
+
+        #chat-container { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; background: var(--app-bg); }
+        .message-row { display: flex; gap: 12px; align-items: flex-start; page-break-inside: avoid; }
+        .profile-img { width: 55px; height: 55px; border-radius: 8px; object-fit: cover; border: 1.5px solid #eee; flex-shrink: 0; }
+        .message-content { display: flex; flex-direction: column; align-items: flex-start; max-width: 75%; }
+        .char-name { font-weight: bold; font-size: 13px; margin-bottom: 4px; }
+        .bubble-group { display: flex; align-items: center; gap: 6px; }
+        .msg-bubble { padding: 10px 14px; border-radius: 4px 16px 16px 16px; font-size: 15px; line-height: 1.5; border: 1.5px solid; background: white; word-break: break-all; }
+        .msg-actions { display: flex; gap: 2px; visibility: hidden; opacity: 0.5; }
+        .message-row:hover .msg-actions { visibility: visible; }
+        .action-icon { font-size: 14px !important; color: #888; cursor: pointer; }
+        .msg-time { font-size: 9px; color: #aaa; margin-top: 4px; }
+
+        /* 하단 바 */
+        .controls-wrapper { background: white; padding: 10px 15px 25px; border-top: 1px solid #eee; flex-shrink: 0; }
+        .top-row { display: flex; align-items: center; gap: 5px; margin-bottom: 8px; }
+        .bottom-row { display: flex; align-items: center; gap: 8px; background: #f0f2f5; border-radius: 20px; padding: 4px 12px; }
+        #current-profile-preview { width: 30px; height: 30px; border-radius: 4px; border: 2px solid var(--primary); object-fit: cover; }
+        #msg-input { flex: 1; border: none; background: transparent; padding: 10px; outline: none; font-size: 15px; }
+
+        /* 모달 */
+        #modal-overlay { display: none; position: absolute; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.6); justify-content: center; align-items: center; z-index: 200; backdrop-filter: blur(4px); }
+        .modal { background: white; padding: 25px; border-radius: 25px; width: 85%; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; }
+        .editing-input { border: none; background: transparent; font-family: inherit; font-size: inherit; width: 100%; outline: none; resize: none; overflow: hidden; display: block; }
+        #pdf-header { display: none; text-align: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+
+<div id="app-wrapper">
+    <div id="main-page" class="page">
+        <div class="main-img-container">
+            <div class="main-img" id="main-visual"></div>
+            <span class="material-icons main-settings-btn" onclick="openMainSettings()">settings</span>
+        </div>
+        <input type="text" id="main-app-name" value="STORY ARCHIVE" onchange="applyMainSettingsName()">
+        <button onclick="startNewChat()" style="width:100%; padding:15px; background:var(--primary); color:white; border:none; border-radius:12px; font-weight:bold; margin-bottom:10px; cursor:pointer;">새 대화 시작</button>
+        <div style="width:100%; display:flex; flex-direction:column; align-items:center;">
+            <div id="last-msg-time" class="last-msg-info">연결 대기 중...</div>
+            <button onclick="loadExistingChat()" style="width:100%; padding:15px; background:#e4e6eb; border:none; border-radius:12px; font-weight:bold; cursor:pointer;">기존 대화 불러오기</button>
+        </div>
+    </div>
+
+    <div id="chat-page" class="page">
+        <div class="header">
+            <input type="text" id="room-title" value="이야기 제목" onchange="updateHeader()">
+            <input type="text" id="room-subtitle" value="부제목을 입력하세요" onchange="updateHeader()">
+            <div class="header-btns">
+                <span id="noti-icon" class="material-icons" style="font-size:22px; cursor:pointer; color:#ccc;" onclick="requestNotification()">notifications</span>
+                <span class="material-icons" style="font-size:22px; cursor:pointer; color:var(--danger);" onclick="exportPDF()">picture_as_pdf</span>
+            </div>
+        </div>
+        <div id="chat-container">
+            <div id="pdf-header"><h1 id="pdf-title"></h1><p id="pdf-subtitle"></p><hr></div>
+        </div>
+        <div class="controls-wrapper">
+            <div class="top-row">
+                <button onclick="openModal('add')" style="background:none; border:none; cursor:pointer;"><span class="material-icons" style="color:var(--primary)">add_circle</span></button>
+                <button onclick="openModal('edit')" style="background:none; border:none; cursor:pointer;"><span class="material-icons" style="color:#4CAF50;">person</span></button>
+                <button onclick="deleteCharacter()" style="background:none; border:none; cursor:pointer;"><span class="material-icons" style="color:var(--danger)">cancel</span></button>
+                <select id="char-select" onchange="updateInputPreview()" style="flex:1; border-radius:8px; border:1px solid #ddd;"></select>
+                <button onclick="saveLocalData(true)" style="background:none; border:none; cursor:pointer; color:#4CAF50;"><span class="material-icons">save</span></button>
+                <button onclick="confirmGoHome()" style="background:none; border:none; cursor:pointer;"><span class="material-icons">home</span></button>
+            </div>
+            <div class="bottom-row">
+                <img id="current-profile-preview" src="">
+                <input type="text" id="msg-input" placeholder="메시지 입력 (Enter)">
+                <button onclick="sendMessage()" style="background:none; border:none; cursor:pointer; color:var(--primary);"><span class="material-icons">send</span></button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-overlay">
+        <div id="char-modal" class="modal" style="display:none;">
+            <h3 id="modal-title" style="margin:0; text-align:center;">캐릭터 등록</h3>
+            <input type="text" id="new-name" placeholder="이름">
+            <div style="font-size:14px;">색상: <input type="color" id="new-color" value="#2196F3"></div>
+            <input type="file" id="new-img-file" accept="image/*">
+            <button id="modal-submit-btn" style="padding:15px; background:var(--primary); color:white; border:none; border-radius:15px; font-weight:bold;">확인</button>
+            <button onclick="closeModal()" style="background:none; border:none; color:#999;">취소</button>
+        </div>
+        <div id="main-settings-modal" class="modal" style="display:none;">
+            <h3 style="margin:0; text-align:center;">메인 설정</h3>
+            <input type="file" id="main-img-input" accept="image/*">
+            <input type="text" id="main-title-input" placeholder="앱 이름 입력">
+            <button onclick="applyMainSettings()" style="padding:15px; background:var(--primary); color:white; border:none; border-radius:15px; font-weight:bold;">적용</button>
+            <button onclick="closeModal()" style="background:none; border:none; color:#999;">취소</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 본인의 Firebase 설정값
+    const firebaseConfig = {
+        apiKey: "AIzaSyC0DP_xd3meYT2HGdqS5efQKkEHJJ7LtZo",
+        authDomain: "wepapp5014.firebaseapp.com",
+        databaseURL: "https://wepapp5014-default-rtdb.firebaseio.com",
+        projectId: "wepapp5014",
+        storageBucket: "wepapp5014.firebasestorage.app",
+        messagingSenderId: "701151346478",
+        appId: "1:701151346478:web:fca0f06c831015954fc4bf"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let characters = [{name: "익명", color: "#607d8b", img: ""}];
+    let tempImg = "";
+    let mainImgData = "";
+    let chatLog = []; // 실시간 데이터를 저장할 배열
+
+    window.onload = () => {
+        // 로컬 설정(앱 이름, 메인 이미지, 캐릭터 목록) 불러오기
+        const savedAppName = localStorage.getItem('mainAppName');
+        const savedMainImg = localStorage.getItem('mainImgData');
+        const savedChars = localStorage.getItem('characters');
+        
+        if (savedAppName) document.getElementById('main-app-name').value = savedAppName;
+        if (savedMainImg) {
+            document.getElementById('main-visual').style.backgroundImage = `url(${savedMainImg})`;
+            mainImgData = savedMainImg;
+        }
+        if (savedChars) characters = JSON.parse(savedChars);
+        
+        document.getElementById('main-page').style.display = 'flex';
+        
+        // 브라우저 알림 권한 체크
+        if (Notification.permission === "granted") document.getElementById('noti-icon').style.color = "var(--primary)";
+        
+        // 파이어베이스 [채팅] 실시간 리스너
+        db.ref('chat').on('value', (snapshot) => {
+            const data = snapshot.val();
+            chatLog = [];
+            if(data) {
+                chatLog = Object.keys(data).map(key => ({id: key, ...data[key]}));
+                renderChat();
+                const last = chatLog[chatLog.length - 1];
+                document.getElementById('last-msg-time').innerText = `마지막 활동: ${last.date} ${last.time}`;
+                // 창이 백그라운드에 있을 때만 알림 발생
+                if(document.hidden && Notification.permission === "granted") {
+                    new Notification(`${last.charName}: ${last.text}`);
+                }
+            } else {
+                renderChat(); // 데이터가 없으면 빈 화면 렌더링
+                document.getElementById('last-msg-time').innerText = `활동 기록 없음`;
+            }
+        });
+
+        // 파이어베이스 [방 제목] 실시간 리스너
+        db.ref('header').on('value', (snapshot) => {
+            const data = snapshot.val();
+            if(data) {
+                document.getElementById('room-title').value = data.title || "이야기 제목";
+                document.getElementById('room-subtitle').value = data.sub || "";
+            }
+        });
+    };
+
+    function startNewChat() {
+        if (confirm("새 대화를 시작하시겠습니까? 전체 기록이 서버에서 삭제됩니다.")) {
+            db.ref('chat').remove();
+            db.ref('header').set({title: "새로운 이야기", sub: ""});
+            switchToChat();
+        }
+    }
+
+    function loadExistingChat() {
+        switchToChat();
+    }
+
+    function switchToChat() {
+        renderCharacters();
+        document.getElementById('main-page').style.display = 'none';
+        document.getElementById('chat-page').style.display = 'flex';
+    }
+
+    function renderChat() {
+        const container = document.getElementById('chat-container');
+        const pdfHeader = document.getElementById('pdf-header');
+        container.innerHTML = ""; 
+        container.appendChild(pdfHeader);
+        
+        chatLog.forEach((msg) => {
+            const div = document.createElement('div'); 
+            div.className = 'message-row';
+            div.innerHTML = `
+                <img class="profile-img" src="${msg.img || 'https://cdn-icons-png.flaticon.com/512/149/149071.png'}">
+                <div class="message-content">
+                    <span class="char-name" style="color:${msg.color}">${msg.charName}</span>
+                    <div class="bubble-group">
+                        <div id="bubble-${msg.id}" class="msg-bubble" style="background:${msg.color}15; border-color:${msg.color}40;" onclick="makeEditable('${msg.id}')">${msg.text}</div>
+                        <div class="msg-actions">
+                            <span class="material-icons action-icon" onclick="makeEditable('${msg.id}')">edit</span>
+                            <span class="material-icons action-icon" onclick="deleteMessage('${msg.id}')">close</span>
+                        </div>
+                    </div>
+                    <div class="msg-time">${msg.date} ${msg.time}</div>
+                </div>`;
+            container.appendChild(div);
+        });
+        container.scrollTop = container.scrollHeight;
+    }
+
+    document.getElementById('msg-input').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendMessage(); } };
+
+    function sendMessage() {
+        const input = document.getElementById('msg-input'); 
+        if (!input.value.trim()) return;
+        const char = characters[document.getElementById('char-select').value];
+        const now = new Date();
+        db.ref('chat').push({
+            charName: char.name, color: char.color, img: char.img, text: input.value,
+            date: now.toLocaleDateString(), time: now.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})
+        });
+        input.value = "";
+    }
+
+    function updateHeader() {
+        db.ref('header').set({
+            title: document.getElementById('room-title').value,
+            sub: document.getElementById('room-subtitle').value
+        });
+    }
+
+    function makeEditable(id) {
+        const bubble = document.getElementById(`bubble-${id}`);
+        if (bubble.querySelector('textarea')) return;
+        
+        // 현재 chatLog에서 해당 메시지 텍스트 찾기
+        const targetMsg = chatLog.find(m => m.id === id);
+        if(!targetMsg) return;
+        
+        bubble.innerHTML = `<textarea id="edit-input-${id}" class="editing-input">${targetMsg.text}</textarea>`;
+        const input = document.getElementById(`edit-input-${id}`); 
+        input.focus();
+        input.style.height = input.scrollHeight + 'px';
+        
+        input.onkeydown = (e) => { 
+            if(e.key === 'Enter' && !e.shiftKey) { 
+                e.preventDefault(); 
+                db.ref('chat/'+id).update({text: input.value}); 
+            } 
+        };
+        input.onblur = () => { db.ref('chat/'+id).update({text: input.value}); };
+    }
+
+    function deleteMessage(id) { 
+        if (confirm("삭제할까요?")) db.ref('chat/'+id).remove(); 
+    }
+
+    // 로컬 데이터(캐릭터, 메인 설정) 저장
+    function saveLocalData(alertMe = false) {
+        localStorage.setItem('characters', JSON.stringify(characters));
+        localStorage.setItem('mainAppName', document.getElementById('main-app-name').value);
+        localStorage.setItem('mainImgData', mainImgData);
+        if(alertMe) alert("캐릭터/설정 저장 완료!");
+    }
+
+    function openModal(mode) {
+        document.getElementById('modal-overlay').style.display = 'flex'; 
+        document.getElementById('char-modal').style.display = 'flex'; 
+        document.getElementById('main-settings-modal').style.display = 'none';
+        tempImg = ""; 
+        document.getElementById('new-img-file').value = "";
+        
+        if (mode === 'add') { 
+            document.getElementById('modal-title').innerText = "캐릭터 등록"; 
+            document.getElementById('new-name').value = ""; 
+            document.getElementById('modal-submit-btn').onclick = addCharacter; 
+        } else { 
+            const char = characters[document.getElementById('char-select').value]; 
+            document.getElementById('modal-title').innerText = "캐릭터 수정"; 
+            document.getElementById('new-name').value = char.name; 
+            document.getElementById('new-color').value = char.color; 
+            document.getElementById('modal-submit-btn').onclick = editCharacter; 
+        }
+    }
+
+    function openMainSettings() { 
+        document.getElementById('modal-overlay').style.display = 'flex'; 
+        document.getElementById('char-modal').style.display = 'none'; 
+        document.getElementById('main-settings-modal').style.display = 'flex'; 
+    }
+    
+    function applyMainSettingsName() {
+        saveLocalData();
+    }
+
+    function applyMainSettings() { 
+        if(tempImg) {
+            mainImgData = tempImg; 
+            document.getElementById('main-visual').style.backgroundImage = `url(${mainImgData})`; 
+        }
+        const newTitle = document.getElementById('main-title-input').value;
+        if(newTitle) document.getElementById('main-app-name').value = newTitle;
+        saveLocalData(); 
+        closeModal(); 
+    }
+
+    function addCharacter() { 
+        const name = document.getElementById('new-name').value;
+        if(!name) return alert("이름을 입력하세요.");
+        characters.push({name: name, color: document.getElementById('new-color').value, img: tempImg}); 
+        renderCharacters(); saveLocalData(); closeModal(); 
+    }
+
+    function editCharacter() { 
+        const idx = document.getElementById('char-select').value; 
+        characters[idx].name = document.getElementById('new-name').value; 
+        characters[idx].color = document.getElementById('new-color').value; 
+        if(tempImg) characters[idx].img = tempImg; 
+        renderCharacters(); saveLocalData(); closeModal(); 
+    }
+
+    function deleteCharacter() { 
+        if (characters.length > 1 && confirm("삭제하시겠습니까?")) { 
+            characters.splice(document.getElementById('char-select').value, 1); 
+            renderCharacters(); saveLocalData(); 
+        } else if (characters.length <= 1) {
+            alert("최소 1명의 캐릭터는 필요합니다.");
+        }
+    }
+
+    function renderCharacters() { 
+        const select = document.getElementById('char-select'); 
+        select.innerHTML = ""; 
+        characters.forEach((char, i) => { select.innerHTML += `<option value="${i}">${char.name}</option>`; }); 
+        updateInputPreview(); 
+    }
+
+    function updateInputPreview() { 
+        const char = characters[document.getElementById('char-select').value]; 
+        document.getElementById('current-profile-preview').src = char.img || 'https://cdn-icons-png.flaticon.com/512/149/149071.png'; 
+    }
+
+    function closeModal() { document.getElementById('modal-overlay').style.display = 'none'; tempImg = ""; }
+    function confirmGoHome() { if(confirm("홈으로 돌아가시겠습니까?")) location.reload(); }
+    
+    document.getElementById('new-img-file').onchange = e => { const r = new FileReader(); r.onload = ev => tempImg = ev.target.result; r.readAsDataURL(e.target.files[0]); };
+    document.getElementById('main-img-input').onchange = e => { const r = new FileReader(); r.onload = ev => tempImg = ev.target.result; r.readAsDataURL(e.target.files[0]); };
+    
+    function requestNotification() { 
+        Notification.requestPermission().then(p => { 
+            if (p === "granted") {
+                document.getElementById('noti-icon').style.color = "var(--primary)"; 
+                new Notification("알림이 활성화되었습니다.");
+            }
+        }); 
+    }
+
+    function exportPDF() { 
+        const title = document.getElementById('room-title').value; 
+        document.getElementById('pdf-title').innerText = title; 
+        document.getElementById('pdf-subtitle').innerText = document.getElementById('room-subtitle').value; 
+        document.getElementById('pdf-header').style.display = 'block';
+        html2pdf().set({ 
+            margin: 10, filename: `${title}.pdf`, image: { type: 'jpeg', quality: 1 }, 
+            html2canvas: { scale: 3, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4' }, 
+            pagebreak: { mode: ['avoid-all', 'css', 'legacy'] } 
+        }).from(document.getElementById('chat-container')).save().then(() => {
+            document.getElementById('pdf-header').style.display='none';
+        }); 
+    }
+</script>
+</body>
+</html>
